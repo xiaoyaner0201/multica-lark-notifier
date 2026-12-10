@@ -1,0 +1,38 @@
+name: check
+# Required check for pull requests: the main branch ruleset requires the `check` job (GitHub Actions).
+# Lint, unit tests, plugin bundle smoke and container build.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: check
+    # ubuntu-24.04, not ubuntu-latest: the moving label jumped to 26.04 (uutils coreutils, missing
+    # setup-python builds). Bump deliberately.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: python -m pip install ruff==0.15.4
+      - name: Lint
+        run: ruff check .
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Plugin bundle builds for a placeholder domain
+        run: |
+          scripts/build-bundle.sh notifier.example.com
+          unzip -p dist/lark-status-notifier-*.zip multica.plugin.json | python -m json.tool > /dev/null
+      - name: Container image builds
+        run: docker build --pull -t multica-lark-notifier:ci .
